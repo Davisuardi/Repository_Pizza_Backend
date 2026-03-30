@@ -28,7 +28,7 @@ public class MovimentoEstoque {
     private String tipo; // "ENTRADA", "SAIDA"
 
     @Column(name = "quantidade_movimento", nullable = false)
-    private Double quantidade;
+    private double quantidade;
 
     @ManyToOne
     @JoinColumn(name = "produto_id") // Pode ser nulo se for um insumo
@@ -39,7 +39,7 @@ public class MovimentoEstoque {
     private Insumo insumo;
 
     // Construtor para uso com DTO de cadastro (sem ID)
-    public MovimentoEstoque(LocalDateTime dataHora, String tipo, Double quantidade, Produto produto, Insumo insumo) {
+    public MovimentoEstoque(LocalDateTime dataHora, String tipo, double quantidade, Produto produto, Insumo insumo) {
         this.dataHora = dataHora;
         this.tipo = tipo;
         this.quantidade = quantidade;

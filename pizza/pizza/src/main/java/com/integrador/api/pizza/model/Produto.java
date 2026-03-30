@@ -34,6 +34,9 @@ public class Produto {
     @Column(name = "preco_produto", nullable = false)
     private Double preco;
 
+    @Column(name = "quantidade_produto")
+    private Double quantidade;
+
     // ADICIONE ESTE CONSTRUTOR ABAIXO para resolver o problema no ProdutoService:
     // Construtor sem ID (útil para criar novos produtos a partir do DTO)
     public Produto(String nome, String descricao, Double preco) {

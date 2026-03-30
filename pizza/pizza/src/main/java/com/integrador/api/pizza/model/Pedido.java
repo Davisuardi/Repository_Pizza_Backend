@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "pedidos")
@@ -39,8 +41,12 @@ public class Pedido {
     private Usuario usuario;
 
     @ManyToOne
-    @JoinColumn(name = "comanda_id") // Comanda é opcional, pode ser null
+    @JoinColumn(name = "comanda_id", nullable = true) // Comanda é opcional, pode ser null
     private Comanda comanda;
+
+    // ADICIONE ESTE BLOCO:
+    @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ItemPedido> itens = new ArrayList<>();
 
     // Construtor para uso com DTO de cadastro (sem ID)
     public Pedido(LocalDateTime dataHora, String tipo, String status, Cliente cliente, Usuario usuario, Comanda comanda) {

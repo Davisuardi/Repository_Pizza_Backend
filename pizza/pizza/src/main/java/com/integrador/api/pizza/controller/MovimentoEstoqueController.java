@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Optional;
 
 @RestController
-@RequestMapping("/movimentos-estoque")
+@RequestMapping("api/movimentos-estoque")
 public class MovimentoEstoqueController {
 
     @Autowired

@@ -13,27 +13,36 @@ import java.util.List;
 import java.util.Optional;
 
 @RestController
-@RequestMapping("/itens-comanda") // ou /comandas/{comandaId}/itens
+// Rota base aninhada: /api/comandas/{comandaId}/itens
+@RequestMapping("/api/comandas/{comandaId}/itens")
 public class ItemComandaController {
 
     @Autowired
     private ItemComandaService service;
 
-    // POST /itens-comanda ou POST /comandas/{comandaId}/itens
-    @PostMapping("/comanda/{comandaId}")
+    // POST /api/comandas/{comandaId}/itens
+    // 1. ADICIONAR NOVO ITEM A UMA COMANDA JÁ ABERTA
+    @PostMapping
     public ResponseEntity<ItemComanda> cadastrar(@PathVariable Long comandaId, @RequestBody @Valid ItemComandaCadastroDTO dados) {
+        // Chamada ao método do Service que adiciona o item e recalcula o total da Comanda
         ItemComanda itemSalvo = service.cadastrarItemComanda(comandaId, dados);
         return ResponseEntity.status(HttpStatus.CREATED).body(itemSalvo);
     }
 
-    // GET /itens-comanda para listar todos os itens de todas as comandas (se necessário)
+    // GET /api/comandas/{comandaId}/itens
+    // 2. LISTAR ITENS DE UMA COMANDA ESPECÍFICA
     @GetMapping
-    public ResponseEntity<List<ItemComanda>> listarTodos() {
-        List<ItemComanda> itens = service.listarTodos();
-        return ResponseEntity.ok(itens);
+    public ResponseEntity<List<ItemComanda>> listarItensPorComanda(@PathVariable Long comandaId) {
+        try {
+            List<ItemComanda> itens = service.listarItensDaComanda(comandaId);
+            return ResponseEntity.ok(itens);
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
-    // GET /itens-comanda/{id}
+    // GET /api/comandas/{comandaId}/itens/{id}
+    // 3. BUSCAR UM ITEM ESPECÍFICO PELO SEU ID
     @GetMapping("/{id}")
     public ResponseEntity<ItemComanda> buscarPorId(@PathVariable Long id) {
         Optional<ItemComanda> item = service.buscarPorId(id);
@@ -41,21 +50,12 @@ public class ItemComandaController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    // GET /comandas/{comandaId}/itens para listar itens de uma comanda específica
-    @GetMapping("/comanda/{comandaId}")
-    public ResponseEntity<List<ItemComanda>> listarItensPorComanda(@PathVariable Long comandaId) {
-        try {
-            List<ItemComanda> itens = service.listarItensPorComanda(comandaId);
-            return ResponseEntity.ok(itens);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build(); // Comanda não encontrada
-        }
-    }
-
-    // PUT /itens-comanda/{id}
+    // PUT /api/comandas/{comandaId}/itens/{id}
+    // 4. ATUALIZAR UM ITEM ESPECÍFICO (Ex: mudar a quantidade)
     @PutMapping("/{id}")
     public ResponseEntity<ItemComanda> atualizar(@PathVariable Long id, @RequestBody @Valid ItemComandaCadastroDTO dados) {
         try {
+            // O Service também deve recalcular o total da Comanda-mãe após a atualização
             ItemComanda itemAtualizado = service.atualizarItemComanda(id, dados);
             return ResponseEntity.ok(itemAtualizado);
         } catch (RuntimeException e) {
@@ -63,10 +63,12 @@ public class ItemComandaController {
         }
     }
 
-    // DELETE /itens-comanda/{id}
+    // DELETE /api/comandas/{comandaId}/itens/{id}
+    // 5. DELETAR UM ITEM ESPECÍFICO
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deletar(@PathVariable Long id) {
         try {
+            // O Service deve deletar o item e recalcular o total da Comanda-mãe
             service.deletarItemComanda(id);
             return ResponseEntity.noContent().build();
         } catch (RuntimeException e) {

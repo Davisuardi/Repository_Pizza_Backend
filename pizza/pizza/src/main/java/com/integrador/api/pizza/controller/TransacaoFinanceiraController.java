@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Optional;
 
 @RestController
-@RequestMapping("/transacoes")
+@RequestMapping("api/transacoes")
 public class TransacaoFinanceiraController {
 
     @Autowired

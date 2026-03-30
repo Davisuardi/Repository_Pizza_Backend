@@ -27,61 +27,64 @@ public class MovimentoEstoqueService {
     @Autowired
     private InsumoRepository insumoRepository;
 
+
     @Transactional
     public MovimentoEstoque cadastrarMovimento(MovimentoEstoqueCadastroDTO dados) {
         Produto produto = null;
+        Insumo insumo = null;
+
+        // 1. Encontra Produto ou Insumo
         if (dados.getProdutoId() != null) {
             produto = produtoRepository.findById(dados.getProdutoId())
-                    .orElseThrow(() -> new RuntimeException("Produto não encontrado com ID: " + dados.getProdutoId()));
+                    .orElseThrow(() -> new RuntimeException("Produto não encontrado."));
+        }
+        // ... (Logica para Insumo se aplicável) ...
+
+        // 2. LÓGICA DE ESTOQUE (VALIDAÇÃO E ATUALIZAÇÃO)
+        if (produto != null) {
+            // 🚨 Trata o 'null' como 0.0 para qualquer cálculo
+            Double estoqueAtual = produto.getQuantidade() != null ? produto.getQuantidade() : 0.0;
+            Double novaQuantidade = estoqueAtual;
+
+            if ("SAIDA".equals(dados.getTipo())) {
+                // Lógica de Saída (Consumo/Venda)
+                novaQuantidade = estoqueAtual - dados.getQuantidade();
+
+                // Validação de Estoque Insuficiente SÓ para SAÍDA
+                if (novaQuantidade < 0) {
+                    throw new RuntimeException("Quantidade insuficiente no estoque para o produto: " + produto.getNome() +
+                            ". Saldo Atual: " + estoqueAtual.intValue() + ", Pedido: " + dados.getQuantidade().intValue());
+                }
+
+            } else if ("ENTRADA".equals(dados.getTipo())) {
+                // 🚨 Lógica de Entrada (Reposição/Compra)
+                novaQuantidade = estoqueAtual + dados.getQuantidade();
+
+            } else {
+                // Opcional: Lançar erro se o tipo for inválido
+                throw new RuntimeException("Tipo de movimento de estoque inválido: " + dados.getTipo());
+            }
+
+            // Atualiza o saldo na entidade Produto (mestre)
+            produto.setQuantidade(novaQuantidade);
+            produtoRepository.save(produto);
         }
 
-        Insumo insumo = null;
-        if (dados.getInsumoId() != null) {
-            insumo = insumoRepository.findById(dados.getInsumoId())
-                    .orElseThrow(() -> new RuntimeException("Insumo não encontrado com ID: " + dados.getInsumoId()));
-        }
-
-        if (produto == null && insumo == null) {
-            throw new IllegalArgumentException("É necessário informar um Produto ou um Insumo para o movimento de estoque.");
-        }
-        if (produto != null && insumo != null) {
-            throw new IllegalArgumentException("Um movimento de estoque deve ser para um Produto OU um Insumo, não ambos.");
-        }
-
+        // 3. Cria e Salva o registro do movimento
         MovimentoEstoque movimento = new MovimentoEstoque(
-                LocalDateTime.now(), // Data e hora do movimento
+                LocalDateTime.now(),
                 dados.getTipo(),
                 dados.getQuantidade(),
                 produto,
                 insumo
         );
-
-        // Lógica para atualizar a quantidade do produto/insumo no estoque
-        if ("ENTRADA".equalsIgnoreCase(dados.getTipo())) {
-            if (produto != null) {
-                produto.setPreco(produto.getPreco() + dados.getQuantidade()); // Exemplo: Aumentar estoque de produto
-                // Na verdade, produto não tem quantidade. Isso seria para um campo de estoque separado ou um DTO de estoque do produto/insumo.
-                // Para insumo, sim:
-            } else if (insumo != null) {
-                insumo.setQuantidade(insumo.getQuantidade() + dados.getQuantidade());
-                insumoRepository.save(insumo);
-            }
-        } else if ("SAIDA".equalsIgnoreCase(dados.getTipo())) {
-            if (produto != null) {
-                // Diminuir estoque de produto (se tiver um campo de estoque para produto)
-            } else if (insumo != null) {
-                if (insumo.getQuantidade() < dados.getQuantidade()) {
-                    throw new RuntimeException("Quantidade insuficiente de insumo em estoque.");
-                }
-                insumo.setQuantidade(insumo.getQuantidade() - dados.getQuantidade());
-                insumoRepository.save(insumo);
-            }
-        } else {
-            throw new IllegalArgumentException("Tipo de movimento de estoque inválido. Use 'ENTRADA' ou 'SAIDA'.");
-        }
-
         return movimentoEstoqueRepository.save(movimento);
     }
+
+    // 🚨 Este método não é mais necessário, pois o saldo está diretamente no Produto.
+    // public Double calcularSaldoAtual(Long produtoId) { ... }
+
+    // ... (Seus outros métodos, listarTodos, buscarPorId, atualizarMovimento, deletarMovimento)
 
     public List<MovimentoEstoque> listarTodos() {
         return movimentoEstoqueRepository.findAll();
@@ -93,11 +96,8 @@ public class MovimentoEstoqueService {
 
     @Transactional
     public MovimentoEstoque atualizarMovimento(Long id, MovimentoEstoqueCadastroDTO dados) {
+        // ... (Seu código original de atualização) ...
         return movimentoEstoqueRepository.findById(id).map(movimentoExistente -> {
-            // A atualização de movimentos de estoque é complexa, pois impacta saldos.
-            // Geralmente, movimentos são registrados e não alterados, mas se precisar:
-            // Isso envolveria desfazer o impacto antigo e aplicar o novo.
-            // Para simplicidade, apenas atualizando campos não de saldo:
             movimentoExistente.setTipo(dados.getTipo());
             movimentoExistente.setQuantidade(dados.getQuantidade());
             return movimentoEstoqueRepository.save(movimentoExistente);
@@ -105,8 +105,6 @@ public class MovimentoEstoqueService {
     }
 
     public void deletarMovimento(Long id) {
-        // Deletar um movimento de estoque geralmente requer desfazer o impacto no saldo
-        // O que tornaria este método mais complexo. Para fins de CRUD básico, apenas deleta.
         movimentoEstoqueRepository.deleteById(id);
     }
 }

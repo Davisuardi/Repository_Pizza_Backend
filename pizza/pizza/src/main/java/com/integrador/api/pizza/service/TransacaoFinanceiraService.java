@@ -4,12 +4,14 @@ import com.integrador.api.pizza.dto.TransacaoFinanceiraCadastroDTO;
 import com.integrador.api.pizza.model.Comanda;
 import com.integrador.api.pizza.model.Pedido;
 import com.integrador.api.pizza.model.TransacaoFinanceira;
+
 import com.integrador.api.pizza.repository.ComandaRepository;
 import com.integrador.api.pizza.repository.PedidoRepository;
 import com.integrador.api.pizza.repository.TransacaoFinanceiraRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Sort; // 🚨 NOVO IMPORT
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,8 +23,9 @@ public class TransacaoFinanceiraService {
     @Autowired
     private TransacaoFinanceiraRepository transacaoRepository;
 
+    // Repositório Comanda injetado com o nome 'cmdRepository'
     @Autowired
-    private ComandaRepository comandaRepository;
+    private ComandaRepository cmdRepository;
 
     @Autowired
     private PedidoRepository pedidoRepository;
@@ -31,7 +34,7 @@ public class TransacaoFinanceiraService {
     public TransacaoFinanceira cadastrarTransacao(TransacaoFinanceiraCadastroDTO dados) {
         Comanda comanda = null;
         if (dados.getComandaId() != null) {
-            comanda = comandaRepository.findById(dados.getComandaId())
+            comanda = cmdRepository.findById(dados.getComandaId())
                     .orElseThrow(() -> new RuntimeException("Comanda não encontrada com ID: " + dados.getComandaId()));
         }
 
@@ -41,19 +44,20 @@ public class TransacaoFinanceiraService {
                     .orElseThrow(() -> new RuntimeException("Pedido não encontrado com ID: " + dados.getPedidoId()));
         }
 
-        TransacaoFinanceira transacao = new TransacaoFinanceira(
-                LocalDateTime.now(), // Data e hora da transação
-                dados.getTipo(),
-                dados.getValor(),
-                dados.getDescricao(),
-                comanda,
-                pedido
-        );
+        TransacaoFinanceira transacao = new TransacaoFinanceira();
+        transacao.setDataHora(LocalDateTime.now());
+        transacao.setTipo(dados.getTipo());
+        transacao.setValor(dados.getValor());
+        transacao.setDescricao(dados.getDescricao());
+        transacao.setComanda(comanda);
+        transacao.setPedido(pedido);
+
         return transacaoRepository.save(transacao);
     }
 
     public List<TransacaoFinanceira> listarTodas() {
-        return transacaoRepository.findAll();
+        // 🚨 MODIFICADO: Retorna transações ordenadas pela dataHora mais recente primeiro
+        return transacaoRepository.findAll(Sort.by(Sort.Direction.DESC, "dataHora"));
     }
 
     public Optional<TransacaoFinanceira> buscarPorId(Long id) {
@@ -63,13 +67,14 @@ public class TransacaoFinanceiraService {
     @Transactional
     public TransacaoFinanceira atualizarTransacao(Long id, TransacaoFinanceiraCadastroDTO dados) {
         return transacaoRepository.findById(id).map(transacaoExistente -> {
+            // A data/hora da transação não deve ser alterada após a criação, mas o resto pode
             transacaoExistente.setTipo(dados.getTipo());
             transacaoExistente.setValor(dados.getValor());
             transacaoExistente.setDescricao(dados.getDescricao());
 
             // Lógica para atualizar associações (Comanda/Pedido)
             if (dados.getComandaId() != null) {
-                Comanda comanda = comandaRepository.findById(dados.getComandaId())
+                Comanda comanda = cmdRepository.findById(dados.getComandaId())
                         .orElseThrow(() -> new RuntimeException("Comanda não encontrada com ID: " + dados.getComandaId()));
                 transacaoExistente.setComanda(comanda);
             } else {

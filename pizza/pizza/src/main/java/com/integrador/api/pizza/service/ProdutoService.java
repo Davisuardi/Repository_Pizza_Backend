@@ -1,5 +1,6 @@
 package com.integrador.api.pizza.service;
 
+import com.integrador.api.pizza.dto.MovimentoEstoqueCadastroDTO;
 import com.integrador.api.pizza.dto.ProdutoCadastroDTO;
 import com.integrador.api.pizza.model.Produto;
 import com.integrador.api.pizza.repository.ProdutoRepository;
@@ -16,14 +17,26 @@ public class ProdutoService {
     @Autowired
     private ProdutoRepository repository;
 
+    @Autowired
+    private MovimentoEstoqueService movimentoEstoqueService;
+    @Autowired
+    private ProdutoRepository produtoRepository;
+
     @Transactional
     public Produto cadastrarProduto(ProdutoCadastroDTO dados) {
-        Produto produto = new Produto(
-                dados.getNome(),
-                dados.getDescricao(),
-                dados.getPreco()
-        );
-        return repository.save(produto);
+        Produto produto = new Produto();
+
+        // Mapeamento dos campos existentes
+        produto.setNome(dados.getNome());
+        produto.setDescricao(dados.getDescricao());
+        produto.setPreco(dados.getPreco());
+
+        // 🚨 LÓGICA NOVA: Define a quantidade inicial
+        // Note que o DTO tem o campo 'quantidade'.
+        // Se você quiser garantir que seja zero se for nulo no DTO, trate aqui:
+        produto.setQuantidade(dados.getQuantidade() != null ? dados.getQuantidade() : 0.0);
+
+        return produtoRepository.save(produto);
     }
 
     public List<Produto> listarTodos() {

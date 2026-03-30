@@ -21,11 +21,36 @@ public class ItemComandaService {
     private ItemComandaRepository itemComandaRepository;
 
     @Autowired
-    private ComandaRepository comandaRepository; // Para buscar a comanda
+    private ComandaRepository comandaRepository;
 
     @Autowired
-    private ProdutoRepository produtoRepository; // Para buscar o produto
+    private ProdutoRepository produtoRepository;
 
+    // =========================================================================================
+    // Métodos Auxiliares
+    // =========================================================================================
+    /**
+     * Recalcula o total de uma comanda buscando todos os itens associados no banco.
+     * @param comandaId ID da comanda a ser recalculada.
+     */
+    private void recalcularTotalComanda(Long comandaId) {
+        Comanda comanda = comandaRepository.findById(comandaId)
+                .orElseThrow(() -> new RuntimeException("Comanda não encontrada com ID: " + comandaId));
+
+        // Busca a lista atualizada de itens do repositório
+        List<ItemComanda> itens = itemComandaRepository.findByComandaId(comandaId);
+
+        double novoTotal = itens.stream()
+                .mapToDouble(ItemComanda::getSubtotal)
+                .sum();
+
+        comanda.setTotal(novoTotal);
+        comandaRepository.save(comanda);
+    }
+
+    // =========================================================================================
+    // 1. CADASTRAR ITEM (Adicionar item a uma comanda existente)
+    // =========================================================================================
     @Transactional
     public ItemComanda cadastrarItemComanda(Long comandaId, ItemComandaCadastroDTO dados) {
         Comanda comanda = comandaRepository.findById(comandaId)
@@ -34,25 +59,39 @@ public class ItemComandaService {
         Produto produto = produtoRepository.findById(dados.getProdutoId())
                 .orElseThrow(() -> new RuntimeException("Produto não encontrado com ID: " + dados.getProdutoId()));
 
-        ItemComanda itemComanda = new ItemComanda(
-                dados.getQuantidade(),
-                dados.getPrecoUnitario(),
-                comanda,
-                produto
-        );
-        // O subtotal já é calculado no construtor do ItemComanda ou aqui.
-        // itemComanda.setSubtotal(dados.getQuantidade() * dados.getPrecoUnitario());
+        if (dados.getQuantidade() <= 0) {
+            throw new IllegalArgumentException("A quantidade do item deve ser maior que zero.");
+        }
 
-        // Adicionar o item à lista de itens da comanda e recalcular o total da comanda
-        comanda.getItens().add(itemComanda);
-        comanda.setTotal(comanda.getItens().stream()
-                .mapToDouble(ItemComanda::getSubtotal)
-                .sum());
-        comandaRepository.save(comanda); // Salva a comanda e o item em cascata
+        // Usa o preço ATUAL do Produto
+        Double precoUnitario = produto.getPreco();
+        Double subtotal = precoUnitario * dados.getQuantidade();
 
-        return itemComandaRepository.save(itemComanda); // Ou simplesmente retorna o item criado
+        ItemComanda itemComanda = new ItemComanda();
+        itemComanda.setComanda(comanda);
+        itemComanda.setProduto(produto);
+        itemComanda.setQuantidade(dados.getQuantidade());
+        itemComanda.setPrecoUnitario(precoUnitario);
+        itemComanda.setSubtotal(subtotal);
+
+        ItemComanda itemSalvo = itemComandaRepository.save(itemComanda);
+
+        // Recalcular o total da comanda após salvar o item
+        recalcularTotalComanda(comandaId);
+
+        return itemSalvo;
     }
 
+    // =========================================================================================
+    // 2. LISTAR ITENS POR COMANDA
+    // =========================================================================================
+    // OBS: Renomeei este método para ser mais claro e garantir que você não use o listarTodos().
+    public List<ItemComanda> listarItensDaComanda(Long comandaId) {
+        // A busca no ItemComandaRepository geralmente é mais eficiente que comanda.getItens()
+        return itemComandaRepository.findByComandaId(comandaId);
+    }
+
+    // Métodos de listagem e busca por ID (mantidos do original)
     public List<ItemComanda> listarTodos() {
         return itemComandaRepository.findAll();
     }
@@ -61,56 +100,52 @@ public class ItemComandaService {
         return itemComandaRepository.findById(id);
     }
 
-    // Método para listar itens de uma comanda específica
-    public List<ItemComanda> listarItensPorComanda(Long comandaId) {
-        Comanda comanda = comandaRepository.findById(comandaId)
-                .orElseThrow(() -> new RuntimeException("Comanda não encontrada com ID: " + comandaId));
-        return comanda.getItens(); // Retorna a lista de itens carregada pela comanda
-    }
-
-
+    // =========================================================================================
+    // 3. ATUALIZAR ITEM
+    // =========================================================================================
     @Transactional
     public ItemComanda atualizarItemComanda(Long id, ItemComandaCadastroDTO dados) {
-        return itemComandaRepository.findById(id).map(itemExistente -> {
-            // Recalcular subtotal se quantidade ou preço unitário mudar
-            if (!itemExistente.getQuantidade().equals(dados.getQuantidade()) ||
-                    !itemExistente.getPrecoUnitario().equals(dados.getPrecoUnitario())) {
-                itemExistente.setQuantidade(dados.getQuantidade());
-                itemExistente.setPrecoUnitario(dados.getPrecoUnitario());
-                itemExistente.setSubtotal(dados.getQuantidade() * dados.getPrecoUnitario());
+        ItemComanda itemExistente = itemComandaRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Item de Comanda não encontrado com ID: " + id));
 
-                // Recalcular o total da comanda após a atualização do item
-                Comanda comanda = itemExistente.getComanda();
-                comanda.setTotal(comanda.getItens().stream()
-                        .mapToDouble(ItemComanda::getSubtotal)
-                        .sum());
-                comandaRepository.save(comanda);
-            }
-            // Se o produto mudar, você pode buscar e setar o novo produto, mas isso geralmente não é comum para itens de comanda existentes.
-            // if (!itemExistente.getProduto().getId().equals(dados.getProdutoId())) {
-            //     Produto novoProduto = produtoRepository.findById(dados.getProdutoId())
-            //             .orElseThrow(() -> new RuntimeException("Novo Produto não encontrado com ID: " + dados.getProdutoId()));
-            //     itemExistente.setProduto(novoProduto);
-            // }
+        if (dados.getQuantidade() <= 0) {
+            throw new IllegalArgumentException("A quantidade do item deve ser maior que zero.");
+        }
 
-            return itemComandaRepository.save(itemExistente);
-        }).orElseThrow(() -> new RuntimeException("Item de Comanda não encontrado com ID: " + id));
+        // 1. Atualizar campos
+        itemExistente.setQuantidade(dados.getQuantidade());
+
+        // NOTA: Geralmente o preço unitário NÃO muda em um pedido existente.
+        // Se você quiser permitir a mudança de preço: itemExistente.setPrecoUnitario(dados.getPrecoUnitario());
+
+        // 2. Recalcular Subtotal
+        Double novoSubtotal = itemExistente.getQuantidade() * itemExistente.getPrecoUnitario();
+        itemExistente.setSubtotal(novoSubtotal);
+
+        // 3. Salvar o item
+        ItemComanda itemAtualizado = itemComandaRepository.save(itemExistente);
+
+        // 4. Recalcular o total da comanda (CRUCIAL!)
+        recalcularTotalComanda(itemAtualizado.getComanda().getId());
+
+        return itemAtualizado;
     }
 
+    // =========================================================================================
+    // 4. DELETAR ITEM
+    // =========================================================================================
     @Transactional
     public void deletarItemComanda(Long id) {
-        // Antes de deletar o item, recalcule o total da comanda
         ItemComanda itemToDelete = itemComandaRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Item de Comanda não encontrado com ID: " + id));
 
-        Comanda comanda = itemToDelete.getComanda();
-        comanda.getItens().remove(itemToDelete); // Remove o item da coleção da comanda
+        Long comandaId = itemToDelete.getComanda().getId();
 
-        comanda.setTotal(comanda.getItens().stream()
-                .mapToDouble(ItemComanda::getSubtotal)
-                .sum());
-        comandaRepository.save(comanda); // Salva a comanda com o total atualizado
-
+        // 1. Deletar o item
         itemComandaRepository.deleteById(id);
+
+        // 2. Recalcular o total da comanda (CRUCIAL!)
+        // O método recalcularTotalComanda fará a busca no BD e o cálculo correto.
+        recalcularTotalComanda(comandaId);
     }
 }
